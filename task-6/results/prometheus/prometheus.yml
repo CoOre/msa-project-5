@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+# Правила оповещений (видны в Prometheus UI -> Alerts).
+rule_files:
+  - '/etc/prometheus/alert.rules.yml'
+
+scrape_configs:
+
+  - job_name: 'batch-processing'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      # app - имя сервиса Spring Batch в docker-compose сети
+      - targets: ['app:8080']
+        labels:
+          application: batch-processing

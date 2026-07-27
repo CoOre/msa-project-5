@@ -1,0 +1,22 @@
+groups:
+  - name: batch-processing-alerts
+    rules:
+      # 1) Приложение недоступно (Prometheus не может скрейпить /actuator/prometheus).
+      - alert: BatchAppInstanceDown
+        expr: up{application="batch-processing"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Spring Batch приложение недоступно"
+          description: "Target {{ $labels.instance }} не отвечает более 30s - метрики не собираются."
+
+      # 2) Есть неуспешно завершённые запуски batch-задания.
+      - alert: BatchJobFailed
+        expr: sum(spring_batch_job_seconds_count{spring_batch_job_status="FAILED"}) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Batch-задание завершилось со статусом FAILED"
+          description: "Зафиксировано {{ $value }} неуспешных запусков importProductJob."

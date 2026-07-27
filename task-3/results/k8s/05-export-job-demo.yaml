@@ -1,0 +1,43 @@
+# Разовый Job для немедленной демонстрации (не ждём 20:00).
+# Эквивалент: kubectl create job manual-export --from=cronjob/shipments-export -n logistics
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: shipments-export-demo
+  namespace: logistics
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: exporter
+          image: shipments-exporter:1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PG_HOST
+              value: postgres
+            - name: EXPORT_TABLE
+              value: shipments
+            - name: EXPORT_DIR
+              value: /data
+            - name: PG_USER
+              valueFrom: { secretKeyRef: { name: db-credentials, key: PG_USER } }
+            - name: PG_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: PG_PASSWORD } }
+            - name: PG_DB
+              valueFrom: { secretKeyRef: { name: db-credentials, key: PG_DB } }
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          volumeMounts:
+            - name: export-data
+              mountPath: /data
+      volumes:
+        - name: export-data
+          emptyDir: {}

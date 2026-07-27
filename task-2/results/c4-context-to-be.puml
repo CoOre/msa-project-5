@@ -1,0 +1,27 @@
+@startuml c4-context-to-be
+' C4 System Context (L1). Рендер: PlantUML со stdlib (<C4/...>).
+' Альтернатива для старых версий:
+'   !includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+!include <C4/C4_Context>
+
+title To-Be (System Context, L1): сервис генерации B2B прайс-листов
+
+Person(b2b, "B2B-клиент", "Скачивает актуальный прайс-лист (CSV/XLS)")
+Person(devops, "DevOps-инженер", "Настраивает расписание и шаблоны (GitOps/kubectl)")
+
+System(pricegen, "Сервис генерации прайс-листов", "Ежедневно в 06:00 соединяет данные и выгружает CSV/XLS. Реализация — Kubernetes CronJob.")
+
+SystemDb_Ext(pg, "PostgreSQL", "Существующая БД: products, categories, clients, client_prices")
+System_Ext(storage, "Object Storage", "S3/GCS — хранилище готовых прайс-листов")
+System_Ext(portal, "B2B-портал", "Существующий микросервис: отдаёт файлы клиентам")
+System_Ext(obs, "Observability", "Prometheus + Grafana + ELK")
+
+Rel(devops, pricegen, "Управляет расписанием/шаблонами", "GitOps/kubectl")
+Rel(pricegen, pg, "Читает данные (SELECT JOIN)", "JDBC/SQL")
+Rel(pricegen, storage, "Сохраняет прайс-листы", "S3/GCS API")
+Rel(pricegen, obs, "Логи и метрики")
+Rel(portal, storage, "Читает файлы для скачивания")
+Rel(b2b, portal, "Скачивает прайс-лист", "HTTPS")
+
+SHOW_LEGEND()
+@enduml

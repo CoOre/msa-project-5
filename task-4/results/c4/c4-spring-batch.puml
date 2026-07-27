@@ -1,0 +1,44 @@
+' Две диаграммы C4 для Spring Batch: Context (L1) и Container (L2).
+' Рендер: PlantUML со stdlib (<C4/...>). PlantUML отрисует оба @startuml-блока как отдельные изображения.
+' Альтернатива для старых версий — !includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+@startuml c4-context
+!include <C4/C4_Context>
+title TradeWare — обработка отчёта об остатках со Spring Batch (C4 System Context)
+
+Person(user, "Сотрудник склада", "Загружает CSV-отчёт об остатках")
+System(erp, "ERP-монолит", "Java 11 / WildFly. UI загрузки, валидация, запись в GCS, триггер задания")
+System(batch, "Spring Batch ETL-сервис", "Spring Boot 3.5 / Java 17. Extract -> Transform -> Load")
+System_Ext(gcs, "Google Cloud Storage", "CSV-отчёты")
+SystemDb_Ext(pg, "PostgreSQL (GCP)", "products, loyality_data, BATCH_* (метаданные заданий)")
+System_Ext(obs, "Observability", "Prometheus / Grafana / ELK")
+
+Rel(user, erp, "Загрузка CSV", "HTTPS")
+Rel(erp, gcs, "Сохранение файла")
+Rel(erp, batch, "Запуск задания")
+Rel(batch, gcs, "Extract (чтение CSV)")
+Rel(batch, pg, "Transform + Load", "JDBC")
+Rel(batch, obs, "Метрики / логи")
+@enduml
+
+@startuml c4-container
+!include <C4/C4_Container>
+title Spring Batch ETL-сервис — контейнеры и конвейер (C4 Container)
+
+System_Ext(gcs, "GCS", "product-data.csv")
+ContainerDb(pg, "PostgreSQL (GCP)", "Database", "products / loyality_data / BATCH_*")
+
+System_Boundary(svc, "Spring Batch ETL-сервис [Spring Boot 3.5 / Java 17]") {
+  Container(job, "Job: importProductJob", "Spring Batch", "+ JobCompletionNotificationListener")
+  Container(reader, "FlatFileItemReader", "Extract", "чтение product-data.csv, маппинг в Product")
+  Container(proc, "ProductItemProcessor", "Transform", "обогащение по productSku из loyality_data (параметризованный SQL)")
+  Container(writer, "JdbcBatchItemWriter", "Load", "UPSERT в products, chunk=3")
+}
+
+Rel(gcs, reader, "read")
+Rel(reader, proc, "Product")
+Rel(proc, writer, "Product")
+Rel(proc, pg, "SELECT loyality_data WHERE productSku = ?")
+Rel(writer, pg, "INSERT ... ON CONFLICT DO UPDATE")
+Rel(job, pg, "BATCH_* метаданные")
+@enduml

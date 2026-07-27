@@ -1,0 +1,88 @@
+# Task 1 - POC пакетной обработки на Apache Airflow.
+# Локальный стек: Airflow (LocalExecutor) + PostgreSQL (источник данных) + MailHog (перехват email).
+# Запуск:  docker compose up -d
+#   Airflow UI  -> http://localhost:18080  (логин из .env: AIRFLOW_ADMIN_USER / AIRFLOW_ADMIN_PASSWORD)
+#   MailHog UI  -> http://localhost:18025  (входящие email-уведомления пайплайна)
+# Порты 18080/18025 выбраны намеренно - стандартный 8080 на dev-машине занят.
+# Креды берутся из .env (демо-значения; для prod - внешний менеджер секретов).
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.9.3
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres/${POSTGRES_DB}
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
+    # --- SMTP: письма уходят в MailHog, а не наружу ---
+    AIRFLOW__SMTP__SMTP_HOST: mailhog
+    AIRFLOW__SMTP__SMTP_STARTTLS: 'false'
+    AIRFLOW__SMTP__SMTP_SSL: 'false'
+    AIRFLOW__SMTP__SMTP_PORT: '1025'
+    AIRFLOW__SMTP__SMTP_MAIL_FROM: airflow@tradeware.local
+    # --- подключение к БД-источнику через Airflow Connection (env-way) ---
+    AIRFLOW_CONN_SOURCE_DB: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/source
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - ./data:/opt/airflow/data
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:13
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - ./init-source-db.sql:/docker-entrypoint-initdb.d/init-source-db.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}"]
+      interval: 5s
+      retries: 10
+    ports:
+      - "5433:5432"
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    # SMTP (:1025) доступен только внутри compose-сети - наружу пробрасывать не нужно.
+    ports:
+      - "18025:8025"   # web UI
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username "${AIRFLOW_ADMIN_USER}" --password "${AIRFLOW_ADMIN_PASSWORD}" \
+          --firstname Admin --lastname User \
+          --role Admin --email admin@tradeware.local || true
+    restart: on-failure
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "18080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    restart: always
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    restart: always
