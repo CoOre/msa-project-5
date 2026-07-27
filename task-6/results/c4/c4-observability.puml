@@ -1,0 +1,32 @@
+@startuml c4-tracing
+' C4 Container: Task 6 — API-запуск ETL + трейсинг. Рендер: PlantUML со stdlib (<C4/...>).
+' Альтернатива — !includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!include <C4/C4_Container>
+
+title Task 6 — API-запуск ETL + трейсинг (traceId/spanId) через ELK (C4 Container)
+
+System_Ext(client, "Клиент (job-runner)", "Python — POST /jobs/import")
+Container(app, "Spring Batch ETL-сервис", "Spring Boot 3.5 / Java 17", "REST /jobs/import; RequestTracingFilter + JobLaunchController; Micrometer Tracing (brave); JSON-логи trace/span")
+ContainerDb(pg, "PostgreSQL", "Database", "products / loyality_data / BATCH_*")
+
+System_Boundary(mon, "Мониторинг") {
+  Container(prom, "Prometheus", "TSDB")
+  Container(graf, "Grafana", "Dashboards")
+}
+
+System_Boundary(log, "Логирование ELK (просмотр по traceId)") {
+  Container(fb, "Filebeat", "docker stdout (JSON)")
+  Container(ls, "Logstash", ":5044")
+  ContainerDb(es, "Elasticsearch", "filebeat-*")
+  Container(kb, "Kibana", "фильтр trace:<traceId>")
+}
+
+Rel(client, app, "POST /jobs/import", "HTTP")
+Rel(app, pg, "запуск Job (тот же traceId)")
+Rel(prom, app, "scrape /actuator/prometheus")
+Rel(graf, prom, "query")
+Rel(app, fb, "JSON-логи (trace/span)")
+Rel(fb, ls, "beats")
+Rel(ls, es, "index")
+Rel(kb, es, "search")
+@enduml

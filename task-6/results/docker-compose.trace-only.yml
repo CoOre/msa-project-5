@@ -1,0 +1,44 @@
+# Лёгкий стек для проверки трейсинга без ELK/мониторинга: postgres + app + client.
+# Трейсинг (traceId/spanId/URI) виден в stdout приложения (JSON-логи).
+services:
+  postgresdb:
+    image: postgres:16
+    restart: unless-stopped
+    env_file: ./.env
+    environment:
+      - POSTGRES_USER=$POSTGRESDB_USER
+      - POSTGRES_PASSWORD=$POSTGRESDB_ROOT_PASSWORD
+      - POSTGRES_DB=$POSTGRESDB_DATABASE
+    ports:
+      - $POSTGRESDB_LOCAL_PORT:$POSTGRESDB_DOCKER_PORT
+    volumes:
+      - ./src/main/resources/schema-all.sql:/docker-entrypoint-initdb.d/schema-all.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $POSTGRESDB_USER -d $POSTGRESDB_DATABASE"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    depends_on:
+      postgresdb:
+        condition: service_healthy
+    image: batch-processing
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+    container_name: batch-processing
+    ports:
+      - '8080:8080'
+    restart: "no"
+
+  client:
+    build:
+      context: ./client
+      dockerfile: ./Dockerfile
+    container_name: job-client
+    environment:
+      - APP_URL=http://app:8080
+    depends_on:
+      - app
+    restart: "no"

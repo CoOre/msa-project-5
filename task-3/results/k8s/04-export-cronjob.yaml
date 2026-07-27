@@ -1,0 +1,59 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: shipments-export
+  namespace: logistics
+spec:
+  # Ежедневно ровно в 20:00 - выгрузка данных для аналитиков.
+  schedule: "0 20 * * *"
+  # ВНИМАНИЕ: поле timeZone поддерживается начиная с Kubernetes v1.25
+  # (в v1.24 и раньше - убрать это поле и задавать UTC-расписание).
+  timeZone: "Europe/Moscow"
+  concurrencyPolicy: Forbid          # не запускать новый прогон, если предыдущий ещё идёт
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2                # до 3 попыток при сбое
+      activeDeadlineSeconds: 600     # жёсткий таймаут прогона
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: exporter
+              image: shipments-exporter:1.0
+              imagePullPolicy: IfNotPresent   # образ собран локально в Minikube
+              env:
+                - name: PG_HOST
+                  value: postgres
+                - name: EXPORT_TABLE
+                  value: shipments
+                - name: EXPORT_DIR
+                  value: /data
+                - name: PG_USER
+                  valueFrom: { secretKeyRef: { name: db-credentials, key: PG_USER } }
+                - name: PG_PASSWORD
+                  valueFrom: { secretKeyRef: { name: db-credentials, key: PG_PASSWORD } }
+                - name: PG_DB
+                  valueFrom: { secretKeyRef: { name: db-credentials, key: PG_DB } }
+              resources:
+                requests:
+                  cpu: "100m"
+                  memory: "128Mi"
+                limits:
+                  cpu: "500m"
+                  memory: "256Mi"
+              volumeMounts:
+                - name: export-data
+                  mountPath: /data
+          # ВНИМАНИЕ (демо): emptyDir живёт только на время пода - файл исчезает после
+          # завершения Job. Для реальной выгрузки "в хранилище аналитиков" экспортёр
+          # должен писать в объектное хранилище (GCS/S3) или на PVC. Пример PVC:
+          #   volumes:
+          #     - name: export-data
+          #       persistentVolumeClaim:
+          #         claimName: shipments-export-pvc
+          volumes:
+            - name: export-data
+              emptyDir: {}

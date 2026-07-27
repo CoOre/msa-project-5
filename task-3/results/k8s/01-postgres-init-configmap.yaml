@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: logistics
+data:
+  init.sql: |
+    -- Таблица перевозок (одна таблица для демонстрации экспорта).
+    CREATE TABLE IF NOT EXISTS shipments (
+        shipment_id  SERIAL PRIMARY KEY,
+        client_id    INTEGER      NOT NULL,
+        driver_id    INTEGER      NOT NULL,
+        vehicle_id   INTEGER      NOT NULL,
+        origin       VARCHAR(64)  NOT NULL,
+        destination  VARCHAR(64)  NOT NULL,
+        weight_kg    NUMERIC(10,2) NOT NULL,
+        status       VARCHAR(32)  NOT NULL,
+        created_at   TIMESTAMP    NOT NULL DEFAULT now()
+    );
+
+    INSERT INTO shipments (client_id, driver_id, vehicle_id, origin, destination, weight_kg, status) VALUES
+        (101, 11, 501, 'Москва',        'Казань',        12500.00, 'DELIVERED'),
+        (102, 12, 502, 'Санкт-Петербург','Новгород',      3400.50,  'IN_TRANSIT'),
+        (103, 13, 503, 'Екатеринбург',   'Челябинск',     8700.00,  'DELIVERED'),
+        (104, 11, 504, 'Новосибирск',    'Омск',          15600.00, 'LOADING'),
+        (105, 14, 505, 'Ростов-на-Дону', 'Краснодар',     2100.00,  'DELIVERED'),
+        (106, 15, 501, 'Москва',         'Тверь',         990.00,   'CANCELLED'),
+        (107, 12, 506, 'Казань',         'Самара',        7300.75,  'IN_TRANSIT'),
+        (108, 13, 507, 'Пермь',          'Уфа',           11200.00, 'DELIVERED');

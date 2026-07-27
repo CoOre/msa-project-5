@@ -1,0 +1,25 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# --- Airflow (Task 1) runtime ---
+task-1/results/logs/
+
+# --- Java / Gradle (Task 4-6) ---
+.gradle/
+build/
+*.class
+
+# --- OS / IDE ---
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# --- Docker / local artifacts ---
+*.log.tmp
+
+# .env в results - демо-конфиги, нужны в репозитории (перекрываем глобальный gitignore)
+!task-*/results/.env

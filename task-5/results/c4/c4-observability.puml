@@ -1,0 +1,30 @@
+@startuml c4-observability
+' C4 Container: Spring Batch + мониторинг/логирование. Рендер: PlantUML со stdlib (<C4/...>).
+' Альтернатива — !includeurl https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!include <C4/C4_Container>
+
+title TradeWare — Spring Batch + мониторинг/логирование/оповещение (C4 Container)
+
+Container(app, "Spring Batch ETL-сервис", "Spring Boot 3.5 / Java 17", "+ Actuator/Micrometer, JSON-логи (trace/span)")
+ContainerDb(pg, "PostgreSQL", "Database", "products / loyality_data / BATCH_*")
+
+System_Boundary(mon, "Мониторинг (метрики)") {
+  Container(prom, "Prometheus", "TSDB", "scrape /actuator/prometheus + alert.rules")
+  Container(graf, "Grafana", "Dashboards", "дашборды + алерты (datasource: Prometheus)")
+}
+
+System_Boundary(log, "Логирование (ELK)") {
+  Container(fb, "Filebeat", "Beats", "читает docker stdout (JSON-логи)")
+  Container(ls, "Logstash", "Pipeline", "beats :5044, парсинг/индексация")
+  ContainerDb(es, "Elasticsearch", "Search", "индекс filebeat-*")
+  Container(kb, "Kibana", "UI", "просмотр логов")
+}
+
+Rel(prom, app, "scrape метрик", "HTTP")
+Rel(graf, prom, "query")
+Rel(app, fb, "stdout (JSON)")
+Rel(fb, ls, "beats :5044")
+Rel(ls, es, "index")
+Rel(kb, es, "search")
+Rel(app, pg, "JDBC")
+@enduml
